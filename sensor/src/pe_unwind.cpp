@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <iterator>
 
 namespace StackSentry {
 
@@ -160,12 +161,12 @@ namespace StackSentry {
 
         UnwindInfoHeader hdr = {};
         if (unwind_rva != 0 && ReadMemory(module_base + unwind_rva, &hdr, sizeof(hdr))) {
-            out_info.version = hdr.version_and_flags & 0x7;
-            out_info.flags = (hdr.version_and_flags >> 3) & 0x1F;
+            out_info.version = static_cast<uint8_t>(hdr.version_and_flags & 0x7);
+            out_info.flags = static_cast<uint8_t>((hdr.version_and_flags >> 3) & 0x1F);
             out_info.prolog_size = hdr.size_of_prolog;
             out_info.unwind_code_count = hdr.count_of_codes;
-            out_info.frame_register = hdr.frame_reg_and_offset & 0xF;
-            out_info.frame_offset = (hdr.frame_reg_and_offset >> 4) & 0xF;
+            out_info.frame_register = static_cast<uint8_t>(hdr.frame_reg_and_offset & 0xF);
+            out_info.frame_offset = static_cast<uint8_t>((hdr.frame_reg_and_offset >> 4) & 0xF);
         }
 
         return true;

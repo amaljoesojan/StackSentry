@@ -140,7 +140,8 @@ namespace {
 
     // Zero-allocation fast integrity screen for syscall returns.
     // Returns true if an anomaly is detected and full capture/reporting is needed.
-    bool QuickCheckSyscallContext(CONTEXT ctx) {
+    bool QuickCheckSyscallContext(const CONTEXT& initial_ctx) {
+        CONTEXT ctx = initial_ctx;
         if (ctx.Rip == 0) return false;
 
         // 1. Check syscall return RIP: must be MEM_IMAGE, executable, in ntdll/win32u, and preceded by 0F 05

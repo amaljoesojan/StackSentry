@@ -34,7 +34,7 @@ namespace StackSentry {
         // Unwind and verify a local thread starting from a caller-supplied CPU context
         // (used by the x64 ProcessInstrumentationCallback handler).
         StackSnapshot CaptureLocalFromContext(
-            CONTEXT context,
+            const CONTEXT& initial_context,
             const std::string& source,
             const std::string& trigger_api,
             bool check_syscall_stub = false

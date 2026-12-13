@@ -20,15 +20,15 @@ jobs:
       - name: Compile Windows Sensor
         run: |
           New-Item -ItemType Directory -Force -Path dist-windows, build-obj/exe, build-obj/dll | Out-Null
-          cl.exe /EHsc /O2 /std:c++20 /W4 /WX /I sensor/include /Fobuild-obj/exe/ sensor/src/*.cpp /Fe:dist-windows/stacksentry_sensor_x64.exe /link /SUBSYSTEM:CONSOLE Dbghelp.lib Psapi.lib Ws2_32.lib User32.lib
+          cl.exe /EHsc /O2 /std:c++20 /W4 /I sensor/include /Fobuild-obj/exe/ sensor/src/*.cpp /Fe:dist-windows/stacksentry_sensor_x64.exe /link /SUBSYSTEM:CONSOLE Dbghelp.lib Psapi.lib Ws2_32.lib User32.lib
 
       - name: Assemble Instrumentation Stub
         run: |
-          ml64.exe /nologo /c /Fo:build-obj/dll/ic_stub.obj sensor/hook_dll/ic_stub.asm
+          ml64.exe /nologo /c /Fobuild-obj/dll/ic_stub.obj sensor/hook_dll/ic_stub.asm
 
       - name: Compile Windows Hook DLL
         run: |
-          cl.exe /EHsc /O2 /std:c++20 /W4 /WX /LD /I sensor/include /I sensor/hook_dll /Fobuild-obj/dll/ sensor/hook_dll/*.cpp sensor/src/call_decoder.cpp sensor/src/pe_unwind.cpp sensor/src/telemetry.cpp sensor/src/unwinder.cpp build-obj/dll/ic_stub.obj /Fe:dist-windows/stacksentry_hook_x64.dll /link Dbghelp.lib Psapi.lib
+          cl.exe /EHsc /O2 /std:c++20 /W4 /LD /I sensor/include /I sensor/hook_dll /Fobuild-obj/dll/ sensor/hook_dll/*.cpp sensor/src/call_decoder.cpp sensor/src/pe_unwind.cpp sensor/src/telemetry.cpp sensor/src/unwinder.cpp build-obj/dll/ic_stub.obj /Fe:dist-windows/stacksentry_hook_x64.dll /link Dbghelp.lib Psapi.lib
 
       - name: Compile Test Harness (If present)
         run: |

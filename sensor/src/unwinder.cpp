@@ -418,11 +418,12 @@ namespace StackSentry {
     }
 
     StackSnapshot StackUnwinder::CaptureLocalFromContext(
-        CONTEXT context,
+        const CONTEXT& initial_context,
         const std::string& source,
         const std::string& trigger_api,
         bool check_syscall_stub
     ) {
+        CONTEXT context = initial_context;
         StackSnapshot snapshot;
         snapshot.timestamp_ms = GetTimestampMs();
         snapshot.process_id = GetCurrentProcessId();
