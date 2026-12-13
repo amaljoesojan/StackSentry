@@ -1,5 +1,6 @@
 #include "iat_hook.hpp"
 
+#include <cstdint>
 #include <cstring>
 
 namespace StackSentry {

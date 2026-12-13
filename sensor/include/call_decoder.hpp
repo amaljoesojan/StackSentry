@@ -1,6 +1,7 @@
 #pragma once
 
 #include "telemetry.hpp"
+#include <cstddef>
 #include <cstdint>
 
 namespace StackSentry {

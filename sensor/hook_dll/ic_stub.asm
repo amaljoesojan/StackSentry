@@ -1,4 +1,5 @@
 EXTERN StackSentryIcDispatch:PROC
+PUBLIC StackSentryIcStub
 
 .code
 

@@ -4,6 +4,7 @@
 
 #include <atomic>
 #include <cstdlib>
+#include <cwchar>
 #include <iostream>
 #include <string>
 #include <thread>
