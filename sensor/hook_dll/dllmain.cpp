@@ -34,8 +34,9 @@ namespace {
     );
 
     constexpr ULONG kProcessInstrumentationCallback = 40;
+    constexpr size_t kThreadGuardSlots = 512;
 
-    DWORD g_tls_reentrancy = TLS_OUT_OF_INDEXES;
+    std::atomic<uint32_t> g_active_tids[kThreadGuardSlots] = {};
     std::atomic<bool> g_shutting_down{ false };
     std::atomic<bool> g_ic_installed{ false };
     HMODULE g_ntdll_base = nullptr;
@@ -47,25 +48,37 @@ namespace {
     SRWLOCK g_pipe_lock = SRWLOCK_INIT;
     HANDLE g_pipe_handle = INVALID_HANDLE_VALUE;
 
+    // Lock-free, allocation-free, syscall-free recursion guard.
+    // Avoids TlsAlloc/TlsSetValue (which can trigger RtlAllocateHeap when slot >= 64).
     class ScopedRecursionGuard {
     public:
         ScopedRecursionGuard()
-            : saved_gle_(GetLastError()) {
-            if (g_tls_reentrancy == TLS_OUT_OF_INDEXES) {
-                entered_ = false;
-                return;
+            : saved_gle_(GetLastError()),
+              tid_(GetCurrentThreadId()) {
+            if (tid_ == 0) return;
+
+            for (size_t i = 0; i < kThreadGuardSlots; ++i) {
+                if (g_active_tids[i].load(std::memory_order_relaxed) == tid_) {
+                    return; // Already inside hook/IC on this thread
+                }
             }
-            if (TlsGetValue(g_tls_reentrancy) != nullptr) {
-                entered_ = false;
-                return;
+
+            const size_t start = (static_cast<size_t>(tid_) * 2654435761u) % kThreadGuardSlots;
+            for (size_t probe = 0; probe < kThreadGuardSlots; ++probe) {
+                const size_t idx = (start + probe) % kThreadGuardSlots;
+                uint32_t expected = 0;
+                if (g_active_tids[idx].compare_exchange_strong(
+                        expected, tid_, std::memory_order_acquire, std::memory_order_relaxed)) {
+                    slot_index_ = idx;
+                    entered_ = true;
+                    return;
+                }
             }
-            TlsSetValue(g_tls_reentrancy, reinterpret_cast<LPVOID>(1));
-            entered_ = true;
         }
 
         ~ScopedRecursionGuard() {
-            if (entered_ && g_tls_reentrancy != TLS_OUT_OF_INDEXES) {
-                TlsSetValue(g_tls_reentrancy, nullptr);
+            if (entered_) {
+                g_active_tids[slot_index_].store(0, std::memory_order_release);
             }
             SetLastError(saved_gle_);
         }
@@ -74,6 +87,8 @@ namespace {
 
     private:
         DWORD saved_gle_ = 0;
+        uint32_t tid_ = 0;
+        size_t slot_index_ = 0;
         bool entered_ = false;
     };
 
@@ -371,13 +386,9 @@ extern "C" void StackSentryIcDispatch(StackSentry::IcRegisterFrame* frame) {
     SendTelemetryJson(StackSentry::SnapshotToJson(snapshot));
 }
 
-BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID) {
+BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserved) {
     if (ul_reason_for_call == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(hModule);
-        g_tls_reentrancy = TlsAlloc();
-        if (g_tls_reentrancy == TLS_OUT_OF_INDEXES) {
-            return FALSE;
-        }
         HANDLE worker = CreateThread(nullptr, 0, InitWorkerThread, nullptr, 0, nullptr);
         if (worker) {
             CloseHandle(worker);
@@ -390,21 +401,18 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID) {
             g_ic_installed.store(false, std::memory_order_release);
         }
 
-        g_iat_hooks.RestoreAll();
+        if (lpReserved == nullptr) {
+            g_iat_hooks.RestoreAll();
 
-        AcquireSRWLockExclusive(&g_pipe_lock);
-        if (g_pipe_handle != INVALID_HANDLE_VALUE) {
-            CloseHandle(g_pipe_handle);
-            g_pipe_handle = INVALID_HANDLE_VALUE;
-        }
-        ReleaseSRWLockExclusive(&g_pipe_lock);
+            AcquireSRWLockExclusive(&g_pipe_lock);
+            if (g_pipe_handle != INVALID_HANDLE_VALUE) {
+                CloseHandle(g_pipe_handle);
+                g_pipe_handle = INVALID_HANDLE_VALUE;
+            }
+            ReleaseSRWLockExclusive(&g_pipe_lock);
 
-        delete g_unwinder;
-        g_unwinder = nullptr;
-
-        if (g_tls_reentrancy != TLS_OUT_OF_INDEXES) {
-            TlsFree(g_tls_reentrancy);
-            g_tls_reentrancy = TLS_OUT_OF_INDEXES;
+            delete g_unwinder;
+            g_unwinder = nullptr;
         }
     }
     return TRUE;

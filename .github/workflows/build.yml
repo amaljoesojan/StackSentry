@@ -32,8 +32,9 @@ jobs:
 
       - name: Compile Test Harness (If present)
         run: |
-          if (Test-Path "test_harness/*.cpp") {
-            cl.exe /EHsc /O2 /std:c++20 /I sensor/include test_harness/*.cpp /Fe:dist-windows/test_harness_x64.exe /link /SUBSYSTEM:CONSOLE Dbghelp.lib
+          if (Test-Path "test_harness/spoof_test.cpp") {
+            New-Item -ItemType Directory -Force -Path build-obj/harness | Out-Null
+            cl.exe /EHsc /O2 /std:c++20 /W4 /Fobuild-obj/harness/ test_harness/spoof_test.cpp /Fe:dist-windows/test_harness_x64.exe /link /SUBSYSTEM:CONSOLE Dbghelp.lib
           }
 
       - name: Upload Windows Artifacts
