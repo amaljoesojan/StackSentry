@@ -5,6 +5,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <winternl.h>
 
 #include "call_decoder.hpp"
 #include "iat_hook.hpp"
