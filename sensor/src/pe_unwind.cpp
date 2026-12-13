@@ -1,6 +1,7 @@
 #include "pe_unwind.hpp"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstring>
 #include <iterator>
 
@@ -78,6 +79,34 @@ namespace StackSentry {
         }
 
         out_module.image_size = nt.OptionalHeader.SizeOfImage;
+
+        // Extract Control Flow Guard (CFG) check/dispatch targets from Load Config Directory if present
+        const auto& lc_dir = nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_LOAD_CONFIG];
+        if (lc_dir.VirtualAddress != 0 && lc_dir.Size >= sizeof(DWORD)) {
+            IMAGE_LOAD_CONFIG_DIRECTORY64 lc = {};
+            const size_t to_read = (std::min)(static_cast<size_t>(lc_dir.Size), sizeof(lc));
+            if (ReadMemory(module_base + lc_dir.VirtualAddress, &lc, to_read)) {
+                const uint64_t mod_end = module_base + out_module.image_size;
+                auto resolve_cfg_slot = [&](ULONGLONG slot_va) -> uint64_t {
+                    if (slot_va >= module_base && slot_va + sizeof(uint64_t) <= mod_end) {
+                        uint64_t target = 0;
+                        if (ReadMemory(slot_va, &target, sizeof(target))) {
+                            return target;
+                        }
+                    }
+                    return 0;
+                };
+
+                if (lc.Size >= offsetof(IMAGE_LOAD_CONFIG_DIRECTORY64, GuardCFCheckFunctionPointer) + sizeof(ULONGLONG) &&
+                    to_read >= offsetof(IMAGE_LOAD_CONFIG_DIRECTORY64, GuardCFCheckFunctionPointer) + sizeof(ULONGLONG)) {
+                    out_module.cfg_check_target = resolve_cfg_slot(lc.GuardCFCheckFunctionPointer);
+                }
+                if (lc.Size >= offsetof(IMAGE_LOAD_CONFIG_DIRECTORY64, GuardCFDispatchFunctionPointer) + sizeof(ULONGLONG) &&
+                    to_read >= offsetof(IMAGE_LOAD_CONFIG_DIRECTORY64, GuardCFDispatchFunctionPointer) + sizeof(ULONGLONG)) {
+                    out_module.cfg_dispatch_target = resolve_cfg_slot(lc.GuardCFDispatchFunctionPointer);
+                }
+            }
+        }
 
         const auto& ex_dir = nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXCEPTION];
         if (ex_dir.VirtualAddress == 0 || ex_dir.Size < sizeof(IMAGE_RUNTIME_FUNCTION_ENTRY)) {
@@ -170,6 +199,29 @@ namespace StackSentry {
         }
 
         return true;
+    }
+
+    bool PeUnwindCache::IsCfgTarget(uint64_t caller_module_base, uint64_t target_address) {
+        if (!target_address) return false;
+
+        AcquireSRWLockExclusive(&lock_);
+        if (caller_module_base != 0 && cache_.find(caller_module_base) == cache_.end()) {
+            CachedModulePdata mod;
+            LoadModulePdata(caller_module_base, mod);
+            cache_.emplace(caller_module_base, std::move(mod));
+        }
+
+        bool match = false;
+        for (const auto& kv : cache_) {
+            const auto& mod = kv.second;
+            if (target_address == mod.cfg_dispatch_target ||
+                target_address == mod.cfg_check_target) {
+                match = true;
+                break;
+            }
+        }
+        ReleaseSRWLockExclusive(&lock_);
+        return match;
     }
 
 } // namespace StackSentry

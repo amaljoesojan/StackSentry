@@ -358,29 +358,35 @@ namespace StackSentry {
                     const uint64_t resolved = ResolveThunkTarget(call_res.target_address, ReadAdapterCallback, &read_ctx);
                     f.call_target = resolved;
 
-                    const auto& callee = snapshot.frames[i - 1];
-                    if (callee.is_backed_by_file) {
-                        bool matches = false;
-                        if (callee.has_pdata_entry &&
-                            resolved >= callee.function_start &&
-                            resolved < callee.function_end) {
-                            matches = true;
-                        } else if (resolved >= callee.module_base &&
-                                   callee.module_base != 0) {
-                            // Allow same-module tail calls if resolved target resides in callee's module
-                            MEMORY_BASIC_INFORMATION mbi = {};
-                            SIZE_T q = proc.is_local
-                                ? VirtualQuery(reinterpret_cast<LPCVOID>(resolved), &mbi, sizeof(mbi))
-                                : VirtualQueryEx(proc.process_handle, reinterpret_cast<LPCVOID>(resolved), &mbi, sizeof(mbi));
-                            if (q != 0 && mbi.State == MEM_COMMIT && mbi.Type == MEM_IMAGE &&
-                                reinterpret_cast<uint64_t>(mbi.AllocationBase) == callee.module_base) {
+                    if (proc.unwind_cache != nullptr &&
+                        proc.unwind_cache->IsCfgTarget(f.module_base, resolved)) {
+                        f.call_kind = CallKind::IndirectCfg;
+                        f.call_target_matches_callee = true;
+                    } else {
+                        const auto& callee = snapshot.frames[i - 1];
+                        if (callee.is_backed_by_file) {
+                            bool matches = false;
+                            if (callee.has_pdata_entry &&
+                                resolved >= callee.function_start &&
+                                resolved < callee.function_end) {
                                 matches = true;
+                            } else if (resolved >= callee.module_base &&
+                                       callee.module_base != 0) {
+                                // Allow same-module tail calls if resolved target resides in callee's module
+                                MEMORY_BASIC_INFORMATION mbi = {};
+                                SIZE_T q = proc.is_local
+                                    ? VirtualQuery(reinterpret_cast<LPCVOID>(resolved), &mbi, sizeof(mbi))
+                                    : VirtualQueryEx(proc.process_handle, reinterpret_cast<LPCVOID>(resolved), &mbi, sizeof(mbi));
+                                if (q != 0 && mbi.State == MEM_COMMIT && mbi.Type == MEM_IMAGE &&
+                                    reinterpret_cast<uint64_t>(mbi.AllocationBase) == callee.module_base) {
+                                    matches = true;
+                                }
                             }
-                        }
 
-                        f.call_target_matches_callee = matches;
-                        if (!matches) {
-                            f.anomalies |= AnomalyFlag::CallTargetMismatch;
+                            f.call_target_matches_callee = matches;
+                            if (!matches) {
+                                f.anomalies |= AnomalyFlag::CallTargetMismatch;
+                            }
                         }
                     }
                 }

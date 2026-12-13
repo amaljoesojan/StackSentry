@@ -20,6 +20,7 @@ namespace StackSentry {
             case CallKind::DirectRel32:      return "direct_rel32";
             case CallKind::IndirectRegister: return "indirect_reg";
             case CallKind::IndirectMemory:   return "indirect_mem";
+            case CallKind::IndirectCfg:      return "indirect_cfg";
             case CallKind::JmpGadget:        return "jmp_gadget";
             case CallKind::None:
             default:                         return "none";

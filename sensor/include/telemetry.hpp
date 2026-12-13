@@ -40,6 +40,7 @@ namespace StackSentry {
         DirectRel32,      // E8 rel32
         IndirectRegister, // FF /2 reg (e.g., call rax)
         IndirectMemory,   // FF /2 [mem] (e.g., call [rip+disp32], call [rbx+8])
+        IndirectCfg,      // E8 rel32 -> Control Flow Guard dispatch/check stub
         JmpGadget,        // FF /4 (spoofing gadget masquerading as call)
     };
 

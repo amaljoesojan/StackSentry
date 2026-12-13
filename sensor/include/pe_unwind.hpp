@@ -34,6 +34,7 @@ namespace StackSentry {
         explicit PeUnwindCache(HANDLE process_handle);
 
         bool LookupFunction(uint64_t module_base, uint32_t rva, RuntimeFunctionInfo& out_info);
+        bool IsCfgTarget(uint64_t caller_module_base, uint64_t target_address);
         void Clear();
 
     private:
@@ -41,6 +42,8 @@ namespace StackSentry {
             bool parsed = false;
             bool has_pdata = false;
             uint32_t image_size = 0;
+            uint64_t cfg_check_target = 0;
+            uint64_t cfg_dispatch_target = 0;
             std::vector<IMAGE_RUNTIME_FUNCTION_ENTRY> entries;
         };
 
