@@ -8,6 +8,23 @@ on:
   workflow_dispatch:
 
 jobs:
+  test-python-engine:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Engine Dependencies
+        run: python -m pip install -r engine/requirements.txt
+
+      - name: Test Verification Engine
+        run: python -m unittest discover -s engine/tests -v
+
   build-windows:
     runs-on: windows-latest
     steps:
